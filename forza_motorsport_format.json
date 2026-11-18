@@ -12,12 +12,16 @@
   },
   "active_field": "IsRaceOn",
   "primary_key": "TimestampMS",
+  "indexes": [["time", "TimestampMS"]],
+  "flush_interval_ms": 100,
   "extra_sql_columns": [
     { "name": "time", "sql": "TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3)" }
   ],
   "custom_fields": [
     { "name": "driver", "type": "text" },
-    { "name": "tire_type", "type": "text" }
+    { "name": "tire", "type": "text" },
+    { "name": "weather", "type": "text" },
+    { "name": "stratcode", "type": "text" }
   ],
   "fields": [
     { "name": "IsRaceOn", "struct": "i", "sql": "TINYINT" },

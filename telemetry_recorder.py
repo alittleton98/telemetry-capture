@@ -38,7 +38,8 @@ DB_PORT = 3306
 LOCAL_HOST = "127.0.0.1"
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-FLUSH_INTERVAL = 0.5  # seconds between batched inserts; a per-packet commit over ZeroTier would drop packets
+DEFAULT_FLUSH_MS = 500  # between batched inserts; a per-packet commit over ZeroTier would drop packets
+MIN_FLUSH_MS = 50
 MAX_TABLE_NAME = 64  # MySQL limit
 ACCESS_DENIED = 1045  # MySQL error for a wrong username or password
 
@@ -148,6 +149,12 @@ class PacketFormat:
         self.active_value = spec.get("active_value")
         self.primary_key = spec.get("primary_key")
         self.extra_columns = spec.get("extra_sql_columns", [])
+        # Each entry is a list of columns for one secondary index, so dashboards can read the newest row cheaply
+        self.indexes = spec.get("indexes", [])
+        flush_ms = spec.get("flush_interval_ms", DEFAULT_FLUSH_MS)
+        if isinstance(flush_ms, bool) or not isinstance(flush_ms, (int, float)) or flush_ms < MIN_FLUSH_MS:
+            raise FormatError(f"flush_interval_ms must be a number of at least {MIN_FLUSH_MS}")
+        self.flush_interval = flush_ms / 1000
         self.fields = spec["fields"]
         self.byte_order = spec["byte_order"]
         custom = spec.get("custom_fields", [])
@@ -188,6 +195,12 @@ class PacketFormat:
         for key, value in (("active_field", self.active_field), ("primary_key", self.primary_key)):
             if value is not None and value not in self.names:
                 raise FormatError(f"{key} '{value}' is not one of the fields")
+        if not isinstance(self.indexes, list):
+            raise FormatError("indexes must be a list of column lists")
+        for index in self.indexes:
+            if not isinstance(index, list) or not index or any(
+                    not isinstance(c, str) or c.lower() not in lowered for c in index):
+                raise FormatError(f"Index {index} must be a list of existing column names")
         if self.byte_order not in BYTE_ORDERS:
             raise FormatError(f"byte_order must be one of {' '.join(sorted(BYTE_ORDERS))}")
 
@@ -241,6 +254,8 @@ class PacketFormat:
         columns += [f"`{f.name}` {f.sql}" for f in self.custom_fields]
         if self.primary_key:
             columns.append(f"PRIMARY KEY (`{self.primary_key}`)")
+        for index in self.indexes:
+            columns.append("KEY (" + ", ".join(f"`{c}`" for c in index) + ")")
         return f"CREATE TABLE `{table}` (\n  " + ",\n  ".join(columns) + "\n)"
 
     def insert_sql(self, table):
@@ -1036,7 +1051,7 @@ class Recorder:
                     print(f"Capturing telemetry for session '{session.name}'")
 
     def flush_loop(self):
-        while not self.stop_event.wait(FLUSH_INTERVAL):
+        while not self.stop_event.wait(self.format.flush_interval):
             self.flush()
 
     def flush(self):
