@@ -21,6 +21,7 @@
     { "name": "driver", "type": "text" },
     { "name": "tire", "type": "text" },
     { "name": "weather", "type": "text" },
+    { "name": "time_of_day", "type": "text" },
     { "name": "stratcode", "type": "text" }
   ],
   "fields": [
